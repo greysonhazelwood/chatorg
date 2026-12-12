@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   createChatFor,
   getChatFor,
@@ -8,34 +9,33 @@ import {
   sendMessageFor,
 } from "./chats.server";
 
-const deviceToken = z.string().min(20).max(100);
 const joinKey = z.string().regex(/^\d{6}$/);
 const displayName = z.string().trim().min(1).max(30);
 
 export const listMyChats = createServerFn({ method: "POST" })
-  .inputValidator((d) => z.object({ deviceToken }).parse(d))
-  .handler(async ({ data }) => listChatsFor(data.deviceToken));
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => listChatsFor(context.userId));
 
 export const createChat = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((d) =>
-    z
-      .object({ deviceToken, joinKey, displayName, name: z.string().trim().min(1).max(40) })
-      .parse(d),
+    z.object({ joinKey, displayName, name: z.string().trim().min(1).max(40) }).parse(d),
   )
-  .handler(async ({ data }) => createChatFor(data));
+  .handler(async ({ data, context }) => createChatFor({ ...data, userId: context.userId }));
 
 export const joinChat = createServerFn({ method: "POST" })
-  .inputValidator((d) => z.object({ deviceToken, joinKey, displayName }).parse(d))
-  .handler(async ({ data }) => joinChatFor(data));
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ joinKey, displayName }).parse(d))
+  .handler(async ({ data, context }) => joinChatFor({ ...data, userId: context.userId }));
 
 export const getChat = createServerFn({ method: "POST" })
-  .inputValidator((d) => z.object({ deviceToken, chatId: z.string().uuid() }).parse(d))
-  .handler(async ({ data }) => getChatFor(data.deviceToken, data.chatId));
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ chatId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => getChatFor(context.userId, data.chatId));
 
 export const sendMessage = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((d) =>
-    z
-      .object({ deviceToken, chatId: z.string().uuid(), body: z.string().trim().min(1).max(2000) })
-      .parse(d),
+    z.object({ chatId: z.string().uuid(), body: z.string().trim().min(1).max(2000) }).parse(d),
   )
-  .handler(async ({ data }) => sendMessageFor(data.deviceToken, data.chatId, data.body));
+  .handler(async ({ data, context }) => sendMessageFor(context.userId, data.chatId, data.body));

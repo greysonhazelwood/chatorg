@@ -13,31 +13,23 @@ export type ChatDetail =
   | { found: true; chat: ChatSummary; memberCount: number; messages: ChatMessage[] };
 export type ChatResult = { ok: true; chatId: string } | { ok: false; error: string };
 
-// The device token is the person's credential; only its hash is stored.
-async function hashToken(token: string): Promise<string> {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
-  return Array.from(new Uint8Array(buf))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-async function findMember(chatId: string, deviceHash: string) {
+// Every helper takes the verified account id of the caller.
+async function findMember(chatId: string, userId: string) {
   const { data, error } = await supabaseAdmin
     .from("chat_members")
     .select("id, display_name")
     .eq("chat_id", chatId)
-    .eq("device_hash", deviceHash)
+    .eq("user_id", userId)
     .maybeSingle();
   if (error) throw new Error(error.message);
   return data;
 }
 
-export async function listChatsFor(deviceToken: string): Promise<ChatSummary[]> {
-  const deviceHash = await hashToken(deviceToken);
+export async function listChatsFor(userId: string): Promise<ChatSummary[]> {
   const { data: members, error } = await supabaseAdmin
     .from("chat_members")
     .select("chat_id, display_name, joined_at")
-    .eq("device_hash", deviceHash)
+    .eq("user_id", userId)
     .order("joined_at", { ascending: true });
   if (error) throw new Error(error.message);
   if (members.length === 0) return [];
@@ -59,12 +51,11 @@ export async function listChatsFor(deviceToken: string): Promise<ChatSummary[]> 
 }
 
 export async function createChatFor(input: {
-  deviceToken: string;
+  userId: string;
   name: string;
   joinKey: string;
   displayName: string;
 }): Promise<ChatResult> {
-  const deviceHash = await hashToken(input.deviceToken);
   const { data: chat, error } = await supabaseAdmin
     .from("chats")
     .insert({ name: input.name, join_key: input.joinKey })
@@ -78,17 +69,21 @@ export async function createChatFor(input: {
   }
   const { error: memberError } = await supabaseAdmin
     .from("chat_members")
-    .insert({ chat_id: chat.id, device_hash: deviceHash, display_name: input.displayName });
+    .insert({
+      chat_id: chat.id,
+      user_id: input.userId,
+      device_hash: input.userId,
+      display_name: input.displayName,
+    });
   if (memberError) throw new Error(memberError.message);
   return { ok: true, chatId: chat.id };
 }
 
 export async function joinChatFor(input: {
-  deviceToken: string;
+  userId: string;
   joinKey: string;
   displayName: string;
 }): Promise<ChatResult> {
-  const deviceHash = await hashToken(input.deviceToken);
   const { data: chat, error } = await supabaseAdmin
     .from("chats")
     .select("id")
@@ -99,16 +94,20 @@ export async function joinChatFor(input: {
   const { error: memberError } = await supabaseAdmin
     .from("chat_members")
     .upsert(
-      { chat_id: chat.id, device_hash: deviceHash, display_name: input.displayName },
-      { onConflict: "chat_id,device_hash" },
+      {
+        chat_id: chat.id,
+        user_id: input.userId,
+        device_hash: input.userId,
+        display_name: input.displayName,
+      },
+      { onConflict: "chat_id,user_id" },
     );
   if (memberError) throw new Error(memberError.message);
   return { ok: true, chatId: chat.id };
 }
 
-export async function getChatFor(deviceToken: string, chatId: string): Promise<ChatDetail> {
-  const deviceHash = await hashToken(deviceToken);
-  const me = await findMember(chatId, deviceHash);
+export async function getChatFor(userId: string, chatId: string): Promise<ChatDetail> {
+  const me = await findMember(chatId, userId);
   if (!me) return { found: false };
   const [chatRes, membersRes, messagesRes] = await Promise.all([
     supabaseAdmin.from("chats").select("id, name, join_key").eq("id", chatId).single(),
@@ -144,12 +143,11 @@ export async function getChatFor(deviceToken: string, chatId: string): Promise<C
 }
 
 export async function sendMessageFor(
-  deviceToken: string,
+  userId: string,
   chatId: string,
   body: string,
 ): Promise<{ ok: boolean }> {
-  const deviceHash = await hashToken(deviceToken);
-  const me = await findMember(chatId, deviceHash);
+  const me = await findMember(chatId, userId);
   if (!me) return { ok: false };
   const { error } = await supabaseAdmin
     .from("messages")

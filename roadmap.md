@@ -1,3 +1,4 @@
 # Roadmap
 
-- [ ] Save chats to the owner's business storage account — chosen: Microsoft OneDrive / SharePoint. Until it is connected, chats are saved in the app's own online storage.
+- [ ] Accounts: people sign in, and chats are saved to their account instead of the device.
+- [ ] Black and white color scheme.

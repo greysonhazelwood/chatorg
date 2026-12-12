@@ -21,6 +21,7 @@ export type Database = {
           display_name: string
           id: string
           joined_at: string
+          user_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -29,6 +30,7 @@ export type Database = {
           display_name: string
           id?: string
           joined_at?: string
+          user_id?: string | null
         }
         Update: {
           chat_id?: string
@@ -36,6 +38,7 @@ export type Database = {
           display_name?: string
           id?: string
           joined_at?: string
+          user_id?: string | null
         }
         Relationships: [
           {

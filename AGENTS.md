@@ -31,7 +31,9 @@ use the editor.
 
 ## Project rules
 
-- Chat tables have RLS on and no policies; all reads and writes go through server functions in `src/lib/chats.functions.ts` that verify chat membership by the hashed device token before using `supabaseAdmin`. Why: there are no accounts, so the browser must never query chat data directly.
-- The device token lives in browser localStorage (`src/lib/device.ts`) and is read only after hydration; chat queries are client-side `useQuery`, not route loaders. Why: the server cannot know the device during SSR.
+- Chat tables have RLS on and no policies; all reads and writes go through server functions in `src/lib/chats.functions.ts` that use `requireSupabaseAuth`, then check chat membership for `context.userId` before using `supabaseAdmin`. Why: entering a chat by key needs a lookup the person has no row-level right to, and the browser must never query chat data directly.
+- Membership is keyed by `chat_members.user_id`; `device_hash` is deprecated and only filled with the user id. Why: chats belong to accounts, not devices.
+- Signed-in screens live under `src/routes/_authenticated/` (client-only gate); `/` and `/auth` are client-only public routes that redirect signed-in people to `/menu`. Why: the session lives in the browser and exactly one file may claim `/`.
 - Chat screens refresh by polling, not Realtime subscriptions. Why: no policy lets the browser read messages.
 - Pure chat rules (key format, which chat opens first) live in `src/lib/chat-rules.ts` with tests in `src/test/chat-rules.test.ts`.
+- All color tokens in `src/styles.css` keep zero chroma; the Google and Lovable sign-in marks are the only exception. Why: the owner wants a black and white app, and provider branding rules fix those marks.

@@ -6,9 +6,9 @@ import { useServerFn } from "@tanstack/react-start";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getChat, sendMessage } from "@/lib/chats.functions";
-import { markAppOpenHandled, useDeviceToken } from "@/lib/device";
+import { markAppOpenHandled } from "@/lib/app-open";
 
-export const Route = createFileRoute("/chat/$chatId")({
+export const Route = createFileRoute("/_authenticated/chat/$chatId")({
   head: () => ({
     meta: [
       { title: "Chat — Chat Organization" },
@@ -26,14 +26,13 @@ export const Route = createFileRoute("/chat/$chatId")({
 function MainMenuButton() {
   return (
     <Button asChild variant="outline" className="shrink-0">
-      <Link to="/">Main menu</Link>
+      <Link to="/menu">Main menu</Link>
     </Button>
   );
 }
 
 function ChatPage() {
   const { chatId } = Route.useParams();
-  const token = useDeviceToken();
   const queryClient = useQueryClient();
   const load = useServerFn(getChat);
   const send = useServerFn(sendMessage);
@@ -44,9 +43,8 @@ function ChatPage() {
   useEffect(() => markAppOpenHandled(), []);
 
   const chatQuery = useQuery({
-    queryKey: ["chat", chatId, token],
-    queryFn: () => load({ data: { deviceToken: token ?? "", chatId } }),
-    enabled: token !== null,
+    queryKey: ["chat", chatId],
+    queryFn: () => load({ data: { chatId } }),
     refetchInterval: 2500,
     retry: false,
   });
@@ -58,7 +56,7 @@ function ChatPage() {
   }, [messageCount]);
 
   const sendMutation = useMutation({
-    mutationFn: (body: string) => send({ data: { deviceToken: token ?? "", chatId, body } }),
+    mutationFn: (body: string) => send({ data: { chatId, body } }),
     onSuccess: () => {
       setDraft("");
       return queryClient.invalidateQueries({ queryKey: ["chat", chatId] });
@@ -96,7 +94,7 @@ function ChatPage() {
         <div className="min-w-0">
           <h1 className="truncate font-display text-2xl font-bold">{data.chat.name}</h1>
           <p className="font-mono text-sm text-muted-foreground">
-            Key <span className="text-primary">{data.chat.joinKey}</span> · {data.memberCount}{" "}
+            Key <span className="text-foreground">{data.chat.joinKey}</span> · {data.memberCount}{" "}
             {data.memberCount === 1 ? "person" : "people"}
           </p>
         </div>
