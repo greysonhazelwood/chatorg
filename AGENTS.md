@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Chat tables have RLS on and no policies; all reads and writes go through server functions in `src/lib/chats.functions.ts` that verify chat membership by the hashed device token before using `supabaseAdmin`. Why: there are no accounts, so the browser must never query chat data directly.
+- The device token lives in browser localStorage (`src/lib/device.ts`) and is read only after hydration; chat queries are client-side `useQuery`, not route loaders. Why: the server cannot know the device during SSR.
+- Chat screens refresh by polling, not Realtime subscriptions. Why: no policy lets the browser read messages.
+- Pure chat rules (key format, which chat opens first) live in `src/lib/chat-rules.ts` with tests in `src/test/chat-rules.test.ts`.
