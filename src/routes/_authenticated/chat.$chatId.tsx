@@ -70,6 +70,18 @@ function ChatPage() {
     sendMutation.mutate(body);
   };
 
+  if (data && !data.found && data.reason === "wrong_wifi") {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center gap-4 px-5 text-center">
+        <h1 className="font-display text-2xl font-semibold">WiFi security is on</h1>
+        <p className="max-w-sm text-muted-foreground">
+          This chat only opens on the WiFi it was made on. Connect to that WiFi and it will open.
+        </p>
+        <MainMenuButton />
+      </main>
+    );
+  }
+
   if (chatQuery.isError || (data && !data.found)) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center gap-4 px-5 text-center">
@@ -96,6 +108,7 @@ function ChatPage() {
           <p className="font-mono text-sm text-muted-foreground">
             Key <span className="text-foreground">{data.chat.joinKey}</span> · {data.memberCount}{" "}
             {data.memberCount === 1 ? "person" : "people"}
+            {data.chat.wifiLocked && " · WiFi security on"}
           </p>
         </div>
         <MainMenuButton />

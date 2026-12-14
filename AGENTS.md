@@ -35,5 +35,6 @@ use the editor.
 - Membership is keyed by `chat_members.user_id`; `device_hash` is deprecated and only filled with the user id. Why: chats belong to accounts, not devices.
 - Signed-in screens live under `src/routes/_authenticated/` (client-only gate); `/` and `/auth` are client-only public routes that redirect signed-in people to `/menu`. Why: the session lives in the browser and exactly one file may claim `/`.
 - Chat screens refresh by polling, not Realtime subscriptions. Why: no policy lets the browser read messages.
+- WiFi security is enforced in `src/lib/chats.server.ts` on every read, send and join, by comparing a hash of the caller's network (from `requestIp()` via `networkOf`) with `chats.wifi_lock_hash`; raw addresses are never stored and the browser never supplies the network. Why: a client-sent value could be faked.
 - Pure chat rules (key format, which chat opens first) live in `src/lib/chat-rules.ts` with tests in `src/test/chat-rules.test.ts`.
 - All color tokens in `src/styles.css` keep zero chroma; the Google, Microsoft and Lovable sign-in buttons are the only exception. Why: the owner wants a black and white app, and provider branding rules fix those marks.

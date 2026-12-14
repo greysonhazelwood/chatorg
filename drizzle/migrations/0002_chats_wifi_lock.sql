@@ -1,0 +1,2 @@
+ALTER TABLE public.chats ADD COLUMN wifi_lock_hash text;
+COMMENT ON COLUMN public.chats.wifi_lock_hash IS 'When set, SHA-256 of "<chat id>:<network>" for the network the chat was made on; the chat only opens from that network. NULL means WiFi security is off.';

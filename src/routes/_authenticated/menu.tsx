@@ -4,6 +4,16 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { REGEXP_ONLY_DIGITS } from "input-otp";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
@@ -97,6 +107,7 @@ function MainMenu() {
   const [joinKey, setJoinKey] = useState("");
   const [createError, setCreateError] = useState("");
   const [joinError, setJoinError] = useState("");
+  const [askWifi, setAskWifi] = useState(false);
 
   const onDone = async (result: { ok: true; chatId: string } | { ok: false; error: string }) => {
     if (!result.ok) return result.error;
@@ -106,8 +117,8 @@ function MainMenu() {
   };
 
   const createMutation = useMutation({
-    mutationFn: () =>
-      create({ data: { name: chatName, joinKey: newKey, displayName: yourName } }),
+    mutationFn: (wifiLock: boolean) =>
+      create({ data: { name: chatName, joinKey: newKey, displayName: yourName, wifiLock } }),
     onSuccess: async (r) => setCreateError(await onDone(r)),
     onError: () => setCreateError("Something went wrong. Please try again."),
   });
@@ -131,7 +142,8 @@ function MainMenu() {
     if (!chatName.trim()) return setCreateError("Give the chat a name.");
     if (!isValidJoinKey(newKey)) return setCreateError("The key must be exactly 6 digits.");
     setCreateError("");
-    createMutation.mutate();
+    // Every new chat asks about WiFi security before it is made.
+    setAskWifi(true);
   };
   const submitJoin = (e: FormEvent) => {
     e.preventDefault();
@@ -194,7 +206,10 @@ function MainMenu() {
               >
                 <div className="min-w-0">
                   <p className="truncate font-semibold">{chat.name}</p>
-                  <p className="font-mono text-sm text-muted-foreground">Key {chat.joinKey}</p>
+                  <p className="font-mono text-sm text-muted-foreground">
+                    Key {chat.joinKey}
+                    {chat.wifiLocked && " · WiFi security on"}
+                  </p>
                 </div>
                 <Button asChild className="shrink-0">
                   <Link to="/chat/$chatId" params={{ chatId: chat.id }}>
@@ -250,6 +265,27 @@ function MainMenu() {
           </Button>
         </form>
       </div>
+
+      <AlertDialog open={askWifi} onOpenChange={setAskWifi}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Turn on WiFi security?</AlertDialogTitle>
+            <AlertDialogDescription>
+              With WiFi security on, this chat only opens for people connected to the WiFi you're on
+              right now. Everyone else is kept out, even with the key — and so are you when you're on
+              another network.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => createMutation.mutate(false)}>
+              No, leave it off
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={() => createMutation.mutate(true)}>
+              Yes, turn it on
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   );
 }

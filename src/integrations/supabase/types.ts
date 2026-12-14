@@ -18,6 +18,7 @@ export type Database = {
         Row: {
           chat_id: string
           device_hash: string
+          device_lock_hash: string | null
           display_name: string
           id: string
           joined_at: string
@@ -27,6 +28,7 @@ export type Database = {
         Insert: {
           chat_id: string
           device_hash: string
+          device_lock_hash?: string | null
           display_name: string
           id?: string
           joined_at?: string
@@ -35,6 +37,7 @@ export type Database = {
         Update: {
           chat_id?: string
           device_hash?: string
+          device_lock_hash?: string | null
           display_name?: string
           id?: string
           joined_at?: string
@@ -53,22 +56,28 @@ export type Database = {
       chats: {
         Row: {
           created_at: string
+          device_lock: boolean
           id: string
           join_key: string
           name: string
+          wifi_lock_hash: string | null
         }
         ComputedFields: never
         Insert: {
           created_at?: string
+          device_lock?: boolean
           id?: string
           join_key: string
           name: string
+          wifi_lock_hash?: string | null
         }
         Update: {
           created_at?: string
+          device_lock?: boolean
           id?: string
           join_key?: string
           name?: string
+          wifi_lock_hash?: string | null
         }
         Relationships: []
       }

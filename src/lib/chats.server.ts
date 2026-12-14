@@ -1,6 +1,13 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { networkOf } from "./chat-rules";
 
-export type ChatSummary = { id: string; name: string; joinKey: string; displayName: string };
+export type ChatSummary = {
+  id: string;
+  name: string;
+  joinKey: string;
+  displayName: string;
+  wifiLocked: boolean;
+};
 export type ChatMessage = {
   id: string;
   body: string;
@@ -9,11 +16,30 @@ export type ChatMessage = {
   mine: boolean;
 };
 export type ChatDetail =
-  | { found: false }
+  | { found: false; reason: "not_member" | "wrong_wifi" }
   | { found: true; chat: ChatSummary; memberCount: number; messages: ChatMessage[] };
 export type ChatResult = { ok: true; chatId: string } | { ok: false; error: string };
 
-// Every helper takes the verified account id of the caller.
+const WRONG_WIFI = "This chat has WiFi security on. Connect to the WiFi it was made on to enter it.";
+
+// WiFi security stores only a scrambled fingerprint of the network, never the address itself.
+async function wifiHash(chatId: string, network: string): Promise<string> {
+  const bytes = new TextEncoder().encode(`${chatId}:${network}`);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// A chat with WiFi security opens only from the network it was made on.
+async function wifiAllows(
+  chat: { id: string; wifi_lock_hash: string | null },
+  ip: string | null,
+): Promise<boolean> {
+  if (!chat.wifi_lock_hash) return true;
+  const network = networkOf(ip);
+  return network !== null && (await wifiHash(chat.id, network)) === chat.wifi_lock_hash;
+}
+
+// Every helper takes the verified account id of the caller and the address they connect from.
 async function findMember(chatId: string, userId: string) {
   const { data, error } = await supabaseAdmin
     .from("chat_members")
@@ -35,7 +61,7 @@ export async function listChatsFor(userId: string): Promise<ChatSummary[]> {
   if (members.length === 0) return [];
   const { data: chats, error: chatError } = await supabaseAdmin
     .from("chats")
-    .select("id, name, join_key")
+    .select("id, name, join_key, wifi_lock_hash")
     .in(
       "id",
       members.map((m) => m.chat_id),
@@ -45,7 +71,15 @@ export async function listChatsFor(userId: string): Promise<ChatSummary[]> {
   return members.flatMap((m) => {
     const chat = byId.get(m.chat_id);
     return chat
-      ? [{ id: chat.id, name: chat.name, joinKey: chat.join_key, displayName: m.display_name }]
+      ? [
+          {
+            id: chat.id,
+            name: chat.name,
+            joinKey: chat.join_key,
+            displayName: m.display_name,
+            wifiLocked: chat.wifi_lock_hash !== null,
+          },
+        ]
       : [];
   });
 }
@@ -55,10 +89,24 @@ export async function createChatFor(input: {
   name: string;
   joinKey: string;
   displayName: string;
+  wifiLock: boolean;
+  ip: string | null;
 }): Promise<ChatResult> {
+  const id = crypto.randomUUID();
+  let wifiLockHash: string | null = null;
+  if (input.wifiLock) {
+    const network = networkOf(input.ip);
+    if (!network) {
+      return {
+        ok: false,
+        error: "Couldn't tell which WiFi you're on, so WiFi security can't be turned on right now.",
+      };
+    }
+    wifiLockHash = await wifiHash(id, network);
+  }
   const { data: chat, error } = await supabaseAdmin
     .from("chats")
-    .insert({ name: input.name, join_key: input.joinKey })
+    .insert({ id, name: input.name, join_key: input.joinKey, wifi_lock_hash: wifiLockHash })
     .select("id")
     .single();
   if (error) {
@@ -83,14 +131,16 @@ export async function joinChatFor(input: {
   userId: string;
   joinKey: string;
   displayName: string;
+  ip: string | null;
 }): Promise<ChatResult> {
   const { data: chat, error } = await supabaseAdmin
     .from("chats")
-    .select("id")
+    .select("id, wifi_lock_hash")
     .eq("join_key", input.joinKey)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!chat) return { ok: false, error: "No chat uses that key. Check the 6 digits and try again." };
+  if (!(await wifiAllows(chat, input.ip))) return { ok: false, error: WRONG_WIFI };
   const { error: memberError } = await supabaseAdmin
     .from("chat_members")
     .upsert(
@@ -106,11 +156,21 @@ export async function joinChatFor(input: {
   return { ok: true, chatId: chat.id };
 }
 
-export async function getChatFor(userId: string, chatId: string): Promise<ChatDetail> {
+export async function getChatFor(
+  userId: string,
+  chatId: string,
+  ip: string | null,
+): Promise<ChatDetail> {
   const me = await findMember(chatId, userId);
-  if (!me) return { found: false };
-  const [chatRes, membersRes, messagesRes] = await Promise.all([
-    supabaseAdmin.from("chats").select("id, name, join_key").eq("id", chatId).single(),
+  if (!me) return { found: false, reason: "not_member" };
+  const chatRes = await supabaseAdmin
+    .from("chats")
+    .select("id, name, join_key, wifi_lock_hash")
+    .eq("id", chatId)
+    .single();
+  if (chatRes.error) throw new Error(chatRes.error.message);
+  if (!(await wifiAllows(chatRes.data, ip))) return { found: false, reason: "wrong_wifi" };
+  const [membersRes, messagesRes] = await Promise.all([
     supabaseAdmin.from("chat_members").select("id, display_name").eq("chat_id", chatId),
     supabaseAdmin
       .from("messages")
@@ -119,7 +179,6 @@ export async function getChatFor(userId: string, chatId: string): Promise<ChatDe
       .order("created_at", { ascending: false })
       .limit(200),
   ]);
-  if (chatRes.error) throw new Error(chatRes.error.message);
   if (membersRes.error) throw new Error(membersRes.error.message);
   if (messagesRes.error) throw new Error(messagesRes.error.message);
   const names = new Map(membersRes.data.map((m) => [m.id, m.display_name]));
@@ -130,6 +189,7 @@ export async function getChatFor(userId: string, chatId: string): Promise<ChatDe
       name: chatRes.data.name,
       joinKey: chatRes.data.join_key,
       displayName: me.display_name,
+      wifiLocked: chatRes.data.wifi_lock_hash !== null,
     },
     memberCount: membersRes.data.length,
     messages: messagesRes.data.reverse().map((m) => ({
@@ -146,9 +206,17 @@ export async function sendMessageFor(
   userId: string,
   chatId: string,
   body: string,
+  ip: string | null,
 ): Promise<{ ok: boolean }> {
   const me = await findMember(chatId, userId);
   if (!me) return { ok: false };
+  const { data: chat, error: chatError } = await supabaseAdmin
+    .from("chats")
+    .select("id, wifi_lock_hash")
+    .eq("id", chatId)
+    .single();
+  if (chatError) throw new Error(chatError.message);
+  if (!(await wifiAllows(chat, ip))) return { ok: false };
   const { error } = await supabaseAdmin
     .from("messages")
     .insert({ chat_id: chatId, member_id: me.id, body });
