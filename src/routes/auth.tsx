@@ -36,12 +36,23 @@ function GoogleLogo() {
   );
 }
 
+function MicrosoftLogo() {
+  return (
+    <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21" className="size-[21px]">
+      <path fill="#F25022" d="M0 0h10v10H0z" />
+      <path fill="#7FBA00" d="M11 0h10v10H11z" />
+      <path fill="#00A4EF" d="M0 11h10v10H0z" />
+      <path fill="#FFB900" d="M11 11h10v10H11z" />
+    </svg>
+  );
+}
+
 function SignIn() {
   const navigate = useNavigate();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const signIn = async (provider: "google" | "lovable") => {
+  const signIn = async (provider: "google" | "microsoft" | "lovable") => {
     setError("");
     setBusy(true);
     const result = await lovable.auth.signInWithOAuth(provider, {
@@ -74,6 +85,17 @@ function SignIn() {
         >
           <GoogleLogo />
           Continue with Google
+        </Button>
+        {/* Microsoft's dark theme, per its branding rules. */}
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy}
+          onClick={() => void signIn("microsoft")}
+          className="h-[41px] w-full gap-3 border-[#2F2F2F] bg-[#2F2F2F] px-3 text-[15px] font-semibold text-white hover:bg-[#2F2F2F] hover:text-white"
+        >
+          <MicrosoftLogo />
+          Sign in with Microsoft
         </Button>
         <Button
           type="button"

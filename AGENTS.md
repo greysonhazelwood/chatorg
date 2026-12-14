@@ -36,4 +36,4 @@ use the editor.
 - Signed-in screens live under `src/routes/_authenticated/` (client-only gate); `/` and `/auth` are client-only public routes that redirect signed-in people to `/menu`. Why: the session lives in the browser and exactly one file may claim `/`.
 - Chat screens refresh by polling, not Realtime subscriptions. Why: no policy lets the browser read messages.
 - Pure chat rules (key format, which chat opens first) live in `src/lib/chat-rules.ts` with tests in `src/test/chat-rules.test.ts`.
-- All color tokens in `src/styles.css` keep zero chroma; the Google and Lovable sign-in marks are the only exception. Why: the owner wants a black and white app, and provider branding rules fix those marks.
+- All color tokens in `src/styles.css` keep zero chroma; the Google, Microsoft and Lovable sign-in buttons are the only exception. Why: the owner wants a black and white app, and provider branding rules fix those marks.
